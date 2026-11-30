@@ -132,7 +132,7 @@ private:
     static const unsigned int RESEND_RETRY_MS = 10; // retry cadence while a write is refused
 
     std::vector<std::shared_ptr<Endpoint>> g_endpoints{};
-    int g_tcp_fd = -1;      ///< for TCP server
+    int g_tcp_fd = -1; ///< for TCP server
 
     /// Additional TCP servers, which apply their settings to the clients they accept
     struct TcpServer {
