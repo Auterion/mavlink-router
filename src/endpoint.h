@@ -116,6 +116,19 @@ struct TcpEndpointConfig {
     std::vector<uint32_t> throttle_cache;
 };
 
+/**
+ * Message ID filters of an endpoint
+ *
+ * Each list is named after its configuration option (e.g. allow_msg_id_out is AllowMsgIdOut). An
+ * empty list disables that filter.
+ */
+struct MsgIdFilters {
+    std::vector<uint32_t> allow_msg_id_out;
+    std::vector<uint32_t> block_msg_id_out;
+    std::vector<uint32_t> allow_msg_id_in;
+    std::vector<uint32_t> block_msg_id_in;
+};
+
 /*
  * mavlink 2.0 packet in its wire format
  *
@@ -306,6 +319,16 @@ public:
     {
         _blocked_incoming_src_systems.push_back(src_sys);
     }
+
+    MsgIdFilters get_msg_id_filters() const;
+
+    /**
+     * Replace the message ID filters at once
+     *
+     * The new filters apply to messages routed from now on. Messages already queued for
+     * sending, e.g. in the throttle cache, are not filtered again.
+     */
+    void set_msg_id_filters(MsgIdFilters filters);
 
     void set_message_throttling(uint32_t msg_id, float rate)
     {

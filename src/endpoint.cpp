@@ -856,6 +856,26 @@ bool Endpoint::allowed_by_incoming_filters(const buffer *buf) const
     return true;
 }
 
+MsgIdFilters Endpoint::get_msg_id_filters() const
+{
+    MsgIdFilters filters;
+
+    filters.allow_msg_id_out = _allowed_outgoing_msg_ids;
+    filters.block_msg_id_out = _blocked_outgoing_msg_ids;
+    filters.allow_msg_id_in = _allowed_incoming_msg_ids;
+    filters.block_msg_id_in = _blocked_incoming_msg_ids;
+
+    return filters;
+}
+
+void Endpoint::set_msg_id_filters(MsgIdFilters filters)
+{
+    _allowed_outgoing_msg_ids = std::move(filters.allow_msg_id_out);
+    _blocked_outgoing_msg_ids = std::move(filters.block_msg_id_out);
+    _allowed_incoming_msg_ids = std::move(filters.allow_msg_id_in);
+    _blocked_incoming_msg_ids = std::move(filters.block_msg_id_in);
+}
+
 void Endpoint::link_group_member(std::shared_ptr<Endpoint> other)
 {
     if (_group_name.empty() || other->get_group_name() != _group_name) {
