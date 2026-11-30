@@ -753,12 +753,8 @@ bool Mainloop::add_endpoints(const Configuration &config)
         }
     }
 
-    // Create TCP server
-    if (config.tcp_port != 0u) {
-        g_tcp_fd = tcp_open(config.tcp_port, &g_tcp_fd);
-    }
-
-    // Create the additional TCP servers
+    // Create the additional TCP servers. They are opened before the default one, so a client
+    // which finds the default server can rely on the additional ones being available as well.
     for (const auto &conf : config.tcp_server_configs) {
         auto server = std::make_unique<TcpServer>();
         server->conf = conf;
@@ -768,6 +764,11 @@ bool Mainloop::add_endpoints(const Configuration &config)
             continue;
         }
         _tcp_servers.push_back(std::move(server));
+    }
+
+    // Create TCP server
+    if (config.tcp_port != 0u) {
+        g_tcp_fd = tcp_open(config.tcp_port, &g_tcp_fd);
     }
 
     // Create command server endpoint
