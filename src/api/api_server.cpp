@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <utility>
 
 #include "api_methods.h"
 #include "common/log.h"
@@ -61,8 +62,11 @@ std::string ApiServer::handle_request(const std::string &raw_request)
             throw ApiError{ApiServerErrorCode::MethodNotFound, "Method '" + method + "' not found"};
         }
 
-        // Dispatch the request to the handler
-        response["result"] = api_method->handler(request.value("params", json::object()));
+        // Dispatch the request to the handler. Only add "result" once the handler has returned:
+        // in C++14, response["result"] may be evaluated first and insert a null result, which
+        // would stay in the response if the handler throws.
+        json result = api_method->handler(request.value("params", json::object()));
+        response["result"] = std::move(result);
     } catch (const ApiError &e) {
         // Client-caused: malformed request, unknown method or bad params
         log_debug("API server: Request failed: %s", e.what());
