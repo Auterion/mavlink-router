@@ -521,6 +521,73 @@ TEST(EndpointTest, BlockMsg_InSysFilter)
 }
 
 /**
+ * Message ID filters read and replaced at runtime
+ */
+
+TEST(EndpointTest, GetMsgIdFilters_ReturnsEachList)
+{
+    TestEndpoint endpoint;
+
+    // A different message ID in each list, so lists mixed up are caught
+    endpoint.filter_add_allowed_out_msg_id(1);
+    endpoint.filter_add_blocked_out_msg_id(2);
+    endpoint.filter_add_allowed_in_msg_id(3);
+    endpoint.filter_add_blocked_in_msg_id(4);
+
+    const MsgIdFilters filters = endpoint.get_msg_id_filters();
+    EXPECT_EQ(filters.allow_msg_id_out, std::vector<uint32_t>{1});
+    EXPECT_EQ(filters.block_msg_id_out, std::vector<uint32_t>{2});
+    EXPECT_EQ(filters.allow_msg_id_in, std::vector<uint32_t>{3});
+    EXPECT_EQ(filters.block_msg_id_in, std::vector<uint32_t>{4});
+}
+
+TEST(EndpointTest, SetMsgIdFilters_ReplacesEachList)
+{
+    TestEndpoint endpoint;
+    endpoint.filter_add_blocked_out_msg_id(100); // replaced, not added to
+
+    // A different message ID in each list, so lists mixed up are caught
+    MsgIdFilters filters;
+    filters.allow_msg_id_out = {1};
+    filters.block_msg_id_out = {2};
+    filters.allow_msg_id_in = {3};
+    filters.block_msg_id_in = {4};
+    endpoint.set_msg_id_filters(filters);
+
+    const MsgIdFilters result = endpoint.get_msg_id_filters();
+    EXPECT_EQ(result.allow_msg_id_out, std::vector<uint32_t>{1});
+    EXPECT_EQ(result.block_msg_id_out, std::vector<uint32_t>{2});
+    EXPECT_EQ(result.allow_msg_id_in, std::vector<uint32_t>{3});
+    EXPECT_EQ(result.block_msg_id_in, std::vector<uint32_t>{4});
+}
+
+TEST(EndpointTest, SetMsgIdFilters_AppliesToRouting)
+{
+    TestEndpoint endpoint;
+    buffer test_msg = {};
+
+    // broadcast message should normally be accepted
+    test_msg.curr.msg_id = 100;
+    test_msg.curr.src_sysid = 1;
+    test_msg.curr.src_compid = 1;
+    test_msg.curr.target_sysid = -1;
+    test_msg.curr.target_compid = -1;
+
+    // Block the message in both directions
+    MsgIdFilters filters;
+    filters.block_msg_id_out = {100};
+    filters.block_msg_id_in = {100};
+    endpoint.set_msg_id_filters(filters);
+    EXPECT_EQ(endpoint.accept_msg(&test_msg), Endpoint::AcceptState::Filtered);
+    EXPECT_FALSE(endpoint.allowed_by_incoming_filters(&test_msg));
+
+    // Empty lists disable the filters again
+    endpoint.set_msg_id_filters(MsgIdFilters{});
+    EXPECT_EQ(endpoint.accept_msg(&test_msg), Endpoint::AcceptState::Accepted);
+    EXPECT_TRUE(endpoint.allowed_by_incoming_filters(&test_msg));
+}
+
+/**
  * Throttle cache
  */
 

@@ -1,10 +1,14 @@
 #include "api_server.h"
 #include "mainloop.h"
 #include "nlohmann/json.hpp"
+#include <cstdlib>
 #include <gtest/gtest.h>
 #include <regex>
 #include <string>
 #include <sys/socket.h>
+#include <unistd.h>
+#include <utility>
+#include <vector>
 
 using json = nlohmann::json;
 
@@ -347,4 +351,142 @@ TEST(ApiTest, get_own_sysid_configured_endpoint)
 
     mainloop.clear_endpoints();
     Mainloop::teardown();
+}
+
+/**
+ * set_endpoint_filters, and the filters returned by get_endpoints
+ */
+class EndpointFiltersApiTest : public ::testing::Test {
+protected:
+    void SetUp() override
+    {
+        Mainloop &mainloop = Mainloop::init();
+        mainloop.open(); // creates the epoll instance once, -EBUSY in later tests
+
+        Configuration config{};
+        config.tcp_port = 0;
+
+        // A different message ID in each list, so lists mixed up are caught
+        UdpEndpointConfig gcs = udp_config("GCS");
+        gcs.allow_msg_id_out = {1};
+        gcs.block_msg_id_out = {2};
+        gcs.allow_msg_id_in = {3};
+        gcs.block_msg_id_in = {4};
+        config.udp_configs.push_back(gcs);
+
+        // Two endpoints with the same name
+        config.udp_configs.push_back(udp_config("TWIN"));
+        config.udp_configs.push_back(udp_config("TWIN"));
+
+        // A log endpoint, named "ULog". It only writes to the directory once started.
+        char logs_dir[] = "/tmp/mavlink-router-api-test-XXXXXX";
+        ASSERT_NE(mkdtemp(logs_dir), nullptr);
+        _logs_dir = logs_dir;
+        config.log_config.logs_dir = _logs_dir;
+        config.log_config.mavlink_dialect = LogOptions::MavDialect::Common;
+
+        ASSERT_TRUE(mainloop.add_endpoints(config));
+    }
+
+    void TearDown() override
+    {
+        Mainloop::get_instance().clear_endpoints();
+        Mainloop::teardown();
+        rmdir(_logs_dir.c_str());
+    }
+
+    // UDP client endpoint: it doesn't bind a port, so endpoints and tests can't collide
+    static UdpEndpointConfig udp_config(const std::string &name)
+    {
+        UdpEndpointConfig config{};
+        config.name = name;
+        config.address = "127.0.0.1";
+        config.port = 14550;
+        config.mode = UdpEndpointConfig::Mode::Client;
+        return config;
+    }
+
+    json call(const std::string &method, const json &params)
+    {
+        json request = {{"jsonrpc", "2.0"}, {"method", method}, {"params", params}, {"id", 1}};
+        return json::parse(_api_server.handle_request(request.dump() + "\n"));
+    }
+
+    json filters_of(const std::string &name)
+    {
+        json params = {{"endpoint_names", json::array({name})}};
+        return call("get_endpoints", params)["result"][0]["filters"];
+    }
+
+    // The filters of GCS, as configured
+    const json _gcs_filters = json::parse(R"({"allow_msg_id_out": [1], "block_msg_id_out": [2],
+                                              "allow_msg_id_in": [3], "block_msg_id_in": [4]})");
+
+    ApiServer _api_server{"/tmp/mavlink-router.sock"};
+    std::string _logs_dir;
+};
+
+TEST_F(EndpointFiltersApiTest, GetEndpointsReturnsFilters)
+{
+    EXPECT_EQ(filters_of("GCS"), _gcs_filters);
+}
+
+TEST_F(EndpointFiltersApiTest, SetReplacesTheGivenListsOnly)
+{
+    // Replace one list, clear another one, keep the other two
+    json response = call("set_endpoint_filters", json::parse(R"({
+        "endpoint_name": "GCS",
+        "filters": {"block_msg_id_out": [24, 33], "allow_msg_id_in": []}
+    })"));
+
+    const json expected = json::parse(R"({"allow_msg_id_out": [1], "block_msg_id_out": [24, 33],
+                                          "allow_msg_id_in": [], "block_msg_id_in": [4]})");
+    EXPECT_EQ(response["result"], expected);
+    EXPECT_EQ(filters_of("GCS"), expected);
+}
+
+TEST_F(EndpointFiltersApiTest, SetReplacesEachList)
+{
+    // A different message ID in each list, so lists mixed up are caught. 16777215 is the
+    // largest MAVLink message ID.
+    const json filters = json::parse(R"({"allow_msg_id_out": [5], "block_msg_id_out": [6],
+                                         "allow_msg_id_in": [7], "block_msg_id_in": [16777215]})");
+
+    json response = call("set_endpoint_filters", {{"endpoint_name", "GCS"}, {"filters", filters}});
+
+    EXPECT_EQ(response["result"], filters);
+    EXPECT_EQ(filters_of("GCS"), filters);
+}
+
+TEST_F(EndpointFiltersApiTest, InvalidRequestsChangeNothing)
+{
+    const std::vector<std::pair<std::string, std::string>> invalid_requests = {
+        {"no such endpoint", R"({"endpoint_name": "NOPE", "filters": {}})"},
+        {"two endpoints with the name", R"({"endpoint_name": "TWIN", "filters": {}})"},
+        {"log endpoint", R"({"endpoint_name": "ULog", "filters": {}})"},
+        {"no endpoint_name", R"({"filters": {}})"},
+        {"endpoint_name not a string", R"({"endpoint_name": 1, "filters": {}})"},
+        {"no filters", R"({"endpoint_name": "GCS"})"},
+        {"filters not an object", R"({"endpoint_name": "GCS", "filters": [0]})"},
+        {"unknown list", R"({"endpoint_name": "GCS", "filters": {"block_src_sys_out": [1]}})"},
+        {"list not an array", R"({"endpoint_name": "GCS", "filters": {"block_msg_id_out": 0}})"},
+        {"ID over 24 bits",
+         R"({"endpoint_name": "GCS", "filters": {"block_msg_id_out": [16777216]}})"},
+        {"negative ID", R"({"endpoint_name": "GCS", "filters": {"block_msg_id_out": [-1]}})"},
+        {"fractional ID", R"({"endpoint_name": "GCS", "filters": {"block_msg_id_out": [1.5]}})"},
+        {"ID not a number", R"({"endpoint_name": "GCS", "filters": {"block_msg_id_out": ["0"]}})"},
+        {"valid list beside an invalid one",
+         R"({"endpoint_name": "GCS",
+             "filters": {"block_msg_id_out": [0], "block_msg_id_in": [16777216]}})"},
+    };
+
+    for (const auto &request : invalid_requests) {
+        SCOPED_TRACE(request.first);
+
+        json response = call("set_endpoint_filters", json::parse(request.second));
+
+        EXPECT_FALSE(response.contains("result"));
+        EXPECT_EQ(response["error"]["code"], -32602); // InvalidParams
+        EXPECT_EQ(filters_of("GCS"), _gcs_filters);
+    }
 }
