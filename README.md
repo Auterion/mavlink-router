@@ -273,6 +273,8 @@ Message coalescing:
     Additionally, a set of high-priority MAVLink message IDs can be
     specified. When one of these messages is received, it is added to the UDP
     packet being constructed and sent immediately.
+    Clients of the TCP server have no section of their own; their coalescing
+    is set with the same options in the `[TcpServer]` section.
 
 Message throttling:
   

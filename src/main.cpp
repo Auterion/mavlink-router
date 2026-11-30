@@ -458,6 +458,20 @@ static int parse_confs(ConfFile &conffile, Configuration &config)
         return ret;
     }
 
+    // clang-format off
+    static const ConfFile::OptionsTable tcp_server_option_table[] = {
+        {"CoalesceBytes",   false, ConfFile::parse_ul,              OPTIONS_TABLE_STRUCT_FIELD(Configuration, tcp_server_coalesce_bytes)},
+        {"CoalesceMs",      false, ConfFile::parse_ul,              OPTIONS_TABLE_STRUCT_FIELD(Configuration, tcp_server_coalesce_ms)},
+        {"CoalesceNoDelay", false, ConfFile::parse_uint32_vector,   OPTIONS_TABLE_STRUCT_FIELD(Configuration, tcp_server_coalesce_nodelay)},
+        {}
+    };
+    // clang-format on
+
+    ret = conffile.extract_options("TcpServer", tcp_server_option_table, &config);
+    if (ret < 0) {
+        return ret;
+    }
+
     iter = {};
     offset = strlen(UartEndpoint::section_pattern) - 1;
     while (conffile.get_sections(UartEndpoint::section_pattern, &iter) == 0) {

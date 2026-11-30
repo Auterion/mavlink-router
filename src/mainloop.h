@@ -48,6 +48,9 @@ struct Configuration {
     std::vector<UdpEndpointConfig> udp_configs;
     std::vector<TcpEndpointConfig> tcp_configs;
     unsigned long sniffer_sysid;
+    unsigned long tcp_server_coalesce_bytes{0};        ///< conf "TcpServer" "CoalesceBytes"
+    unsigned long tcp_server_coalesce_ms{0};           ///< conf "TcpServer" "CoalesceMs"
+    std::vector<uint32_t> tcp_server_coalesce_nodelay; ///< conf "TcpServer" "CoalesceNoDelay"
 };
 
 struct endpoint_entry {
@@ -135,6 +138,9 @@ private:
     int g_commands_fd = -1; ///< for the named pipe commands endpoint
     std::string command_pipe_path = "";
     std::string api_socket_path = "";
+    unsigned long tcp_server_coalesce_bytes = 0;
+    unsigned long tcp_server_coalesce_ms = 0;
+    std::vector<uint32_t> tcp_server_coalesce_nodelay{};
     std::shared_ptr<LogEndpoint> _log_endpoint{nullptr};
 
     Timeout *_timeouts = nullptr;
