@@ -123,6 +123,9 @@ struct TcpEndpointConfig {
 struct TcpServerConfig {
     std::string name;
     unsigned long port;
+    unsigned long coalesce_bytes;
+    unsigned long coalesce_ms;
+    std::vector<uint32_t> coalesce_nodelay;
     std::vector<std::pair<float, float>> message_throttling;
     std::vector<uint32_t> throttle_cache;
 };
@@ -520,6 +523,11 @@ public:
     static bool validate_config(const TcpEndpointConfig &config);
 
     void add_no_coalesce_msg_id(uint32_t msg_id) { _coalesce_nodelay.insert(msg_id); }
+    void set_coalescing(unsigned long bytes, unsigned long ms)
+    {
+        _coalesce_bytes = bytes;
+        _coalesce_ms = ms;
+    }
 
     void set_invalid() { _valid = false; }
 

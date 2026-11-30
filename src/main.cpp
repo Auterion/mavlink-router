@@ -561,6 +561,9 @@ static int parse_confs(ConfFile &conffile, Configuration &config)
     static const char *tcp_server_section_pattern = "tcpserver *";
     static const ConfFile::OptionsTable tcp_server_option_table[] = {
         {"Port",            true,   ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, port)},
+        {"CoalesceBytes",   false,  ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, coalesce_bytes)},
+        {"CoalesceMs",      false,  ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, coalesce_ms)},
+        {"CoalesceNoDelay", false,  ConfFile::parse_uint32_vector,  OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, coalesce_nodelay)},
         {"MsgThrottling",   false,  ConfFile::parse_pair_vector,    OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, message_throttling)},
         {"ThrottleCache",   false,  ConfFile::parse_uint32_vector,  OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, throttle_cache)},
         {}

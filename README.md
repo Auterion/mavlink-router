@@ -287,9 +287,9 @@ Throttled TCP server:
   - Clients which connect to the TCP server (`TcpServerPort`) have no config
     section, so none of the settings above can be applied to them. To throttle
     such clients, add a `[TcpServer $name]` section with its own `Port`. Every
-    client which connects on that port gets the `MsgThrottling` and
-    `ThrottleCache` settings of the section. The default TCP server is not
-    affected.
+    client which connects on that port gets the `MsgThrottling`,
+    `ThrottleCache`, `CoalesceBytes`, `CoalesceMs` and `CoalesceNoDelay`
+    settings of the section. The default TCP server is not affected.
 
 Message throttling cache:
 

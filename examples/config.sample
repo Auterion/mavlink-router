@@ -306,6 +306,16 @@ Port = 11000
 # Mandatory, no default value
 #Port =
 
+# See description at UdpEndpoint. Unlike on the default TCP server, messages
+# are not coalesced unless both CoalesceBytes and CoalesceMs are set.
+#CoalesceBytes =
+
+# See description at UdpEndpoint
+#CoalesceMs =
+
+# See description at UdpEndpoint
+#CoalesceNoDelay =
+
 # See description at UdpEndpoint
 #MsgThrottling =
 
@@ -313,10 +323,15 @@ Port = 11000
 #ThrottleCache =
 
 ## Example
-# Clients connecting on port 5761 get ATTITUDE (30) at no more than 10 Hz
+# Clients connecting on port 5761 get ATTITUDE (30) at no more than 10 Hz.
+# Messages are sent in batches every 33 ms, except COMMAND_LONG (76) and
+# COMMAND_ACK (77), which are sent immediately.
 #[TcpServer lowrate]
 #Port = 5761
 #MsgThrottling = 30, 10
+#CoalesceBytes = 5000
+#CoalesceMs = 33
+#CoalesceNoDelay = 76,77
 
 ##
 ## TCP Client Endpoint Configurations

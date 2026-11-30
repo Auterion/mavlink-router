@@ -279,6 +279,10 @@ void Mainloop::handle_tcp_connection(int listener_fd, const TcpServerConfig *con
     }
 
     if (conf != nullptr) {
+        tcp->set_coalescing(conf->coalesce_bytes, conf->coalesce_ms);
+        for (auto msg_id : conf->coalesce_nodelay) {
+            tcp->add_no_coalesce_msg_id(msg_id);
+        }
         for (const auto &throttle_cfg : conf->message_throttling) {
             tcp->set_message_throttling(static_cast<uint32_t>(throttle_cfg.first),
                                         throttle_cfg.second);
