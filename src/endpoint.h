@@ -117,6 +117,17 @@ struct TcpEndpointConfig {
 };
 
 /*
+ * Additional TCP server (conf section "TcpServer $name"). The settings are applied to every
+ * client which connects on its port.
+ */
+struct TcpServerConfig {
+    std::string name;
+    unsigned long port;
+    std::vector<std::pair<float, float>> message_throttling;
+    std::vector<uint32_t> throttle_cache;
+};
+
+/*
  * mavlink 2.0 packet in its wire format
  *
  * Packet size:

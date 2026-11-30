@@ -47,6 +47,7 @@ struct Configuration {
     std::vector<UartEndpointConfig> uart_configs;
     std::vector<UdpEndpointConfig> udp_configs;
     std::vector<TcpEndpointConfig> tcp_configs;
+    std::vector<TcpServerConfig> tcp_server_configs; ///< conf "TcpServer $name" sections
     unsigned long sniffer_sysid;
 };
 
@@ -63,7 +64,7 @@ public:
     int remove_fd(int fd) const;
     int loop();
     void route_msg(struct buffer *buf);
-    void handle_tcp_connection();
+    void handle_tcp_connection(int listener_fd, const TcpServerConfig *conf = nullptr);
     void handle_command_pipe();
     int write_msg(const std::shared_ptr<Endpoint> &e, const struct buffer *buf) const;
     void process_tcp_hangups();
@@ -132,6 +133,13 @@ private:
 
     std::vector<std::shared_ptr<Endpoint>> g_endpoints{};
     int g_tcp_fd = -1;      ///< for TCP server
+
+    /// Additional TCP servers, which apply their settings to the clients they accept
+    struct TcpServer {
+        int fd = -1;
+        TcpServerConfig conf;
+    };
+    std::vector<std::unique_ptr<TcpServer>> _tcp_servers{};
     int g_commands_fd = -1; ///< for the named pipe commands endpoint
     std::string command_pipe_path = "";
     std::string api_socket_path = "";
@@ -155,7 +163,7 @@ private:
 
     int _retcode;
 
-    int tcp_open(unsigned long tcp_port);
+    int tcp_open(unsigned long tcp_port, void *epoll_data);
     int open_command_pipe(const std::string &address);
     void clean_command_pipe();
     void _del_timeouts();

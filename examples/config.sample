@@ -292,6 +292,33 @@ Port = 11000
 
 
 ##
+## Additional TCP Server Configurations
+## Duplicate sections (with a different name) to create multiple servers
+##
+
+# Unlike clients of the default TCP server (TcpServerPort), the clients which
+# connect on the port of such a server get the settings of the section.
+
+#[TcpServer $name]
+
+# TCP port to listen on. Must differ from TcpServerPort and other TcpServer
+# sections.
+# Mandatory, no default value
+#Port =
+
+# See description at UdpEndpoint
+#MsgThrottling =
+
+# See description at UdpEndpoint
+#ThrottleCache =
+
+## Example
+# Clients connecting on port 5761 get ATTITUDE (30) at no more than 10 Hz
+#[TcpServer lowrate]
+#Port = 5761
+#MsgThrottling = 30, 10
+
+##
 ## TCP Client Endpoint Configurations
 ## Duplicate sections (with a different name) to create multiple endpoints
 ##

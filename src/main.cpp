@@ -429,6 +429,45 @@ static int parse_log_level(const char *val, size_t val_len, void *storage, size_
 }
 #undef MAX_LOG_LEVEL_SIZE
 
+static bool validate_tcp_server_config(const TcpServerConfig &server, const Configuration &config)
+{
+    if (server.name.empty()) {
+        log_error("TcpServer: a name is required");
+        return false;
+    }
+
+    if (server.port == 0 || server.port > UINT16_MAX) {
+        log_error("TcpServer %s: Invalid or unset port", server.name.c_str());
+        return false;
+    }
+
+    if (server.port == config.tcp_port) {
+        log_error("TcpServer %s: Port %lu is already used by TcpServerPort",
+                  server.name.c_str(),
+                  server.port);
+        return false;
+    }
+
+    for (const auto &other : config.tcp_server_configs) {
+        if (other.port == server.port) {
+            log_error("TcpServer %s: Port %lu is already used by TcpServer %s",
+                      server.name.c_str(),
+                      server.port,
+                      other.name.c_str());
+            return false;
+        }
+    }
+
+    for (const auto &throttle_cfg : server.message_throttling) {
+        if (throttle_cfg.first < 0 || throttle_cfg.first > UINT32_MAX) {
+            log_error("TcpServer %s: Invalid message ID in MsgThrottling", server.name.c_str());
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static int parse_confs(ConfFile &conffile, Configuration &config)
 {
     int ret;
@@ -516,6 +555,32 @@ static int parse_confs(ConfFile &conffile, Configuration &config)
             return -EINVAL; // error message was already logged by validate_config()
         }
         config.tcp_configs.push_back(opt_tcp);
+    }
+
+    // clang-format off
+    static const char *tcp_server_section_pattern = "tcpserver *";
+    static const ConfFile::OptionsTable tcp_server_option_table[] = {
+        {"Port",            true,   ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, port)},
+        {"MsgThrottling",   false,  ConfFile::parse_pair_vector,    OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, message_throttling)},
+        {"ThrottleCache",   false,  ConfFile::parse_uint32_vector,  OPTIONS_TABLE_STRUCT_FIELD(TcpServerConfig, throttle_cache)},
+        {}
+    };
+    // clang-format on
+
+    iter = {};
+    offset = strlen(tcp_server_section_pattern) - 1;
+    while (conffile.get_sections(tcp_server_section_pattern, &iter) == 0) {
+        TcpServerConfig opt_server{};
+        opt_server.name = std::string(iter.name + offset, iter.name_len - offset);
+        ret = conffile.extract_options(&iter, tcp_server_option_table, &opt_server);
+        if (ret != 0) {
+            return ret;
+        }
+
+        if (!validate_tcp_server_config(opt_server, config)) {
+            return -EINVAL; // error message was already logged
+        }
+        config.tcp_server_configs.push_back(opt_server);
     }
 
     return 0;

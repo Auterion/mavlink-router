@@ -267,15 +267,25 @@ void Mainloop::process_tcp_hangups()
     should_process_tcp_hangups = false;
 }
 
-void Mainloop::handle_tcp_connection()
+void Mainloop::handle_tcp_connection(int listener_fd, const TcpServerConfig *conf)
 {
     log_debug("TCP Server: New client");
 
-    auto *tcp = new TcpEndpoint{"dynamic"};
+    auto *tcp = new TcpEndpoint{conf != nullptr ? conf->name : "dynamic"};
 
-    int fd = tcp->accept(g_tcp_fd);
+    int fd = tcp->accept(listener_fd);
     if (fd == -1) {
         goto accept_error;
+    }
+
+    if (conf != nullptr) {
+        for (const auto &throttle_cfg : conf->message_throttling) {
+            tcp->set_message_throttling(static_cast<uint32_t>(throttle_cfg.first),
+                                        throttle_cfg.second);
+        }
+        for (auto msg_id : conf->throttle_cache) {
+            tcp->throttle_cache_add_msg_id(msg_id);
+        }
     }
 
     g_endpoints.emplace_back(tcp);
@@ -528,7 +538,17 @@ int Mainloop::loop()
 
         for (i = 0; i < r; i++) {
             if (events[i].data.ptr == &g_tcp_fd) {
-                handle_tcp_connection();
+                handle_tcp_connection(g_tcp_fd);
+                continue;
+            }
+
+            auto tcp_server = std::find_if(_tcp_servers.begin(),
+                                           _tcp_servers.end(),
+                                           [&](const std::unique_ptr<TcpServer> &server) {
+                                               return events[i].data.ptr == server.get();
+                                           });
+            if (tcp_server != _tcp_servers.end()) {
+                handle_tcp_connection((*tcp_server)->fd, &(*tcp_server)->conf);
                 continue;
             }
 
@@ -735,7 +755,19 @@ bool Mainloop::add_endpoints(const Configuration &config)
 
     // Create TCP server
     if (config.tcp_port != 0u) {
-        g_tcp_fd = tcp_open(config.tcp_port);
+        g_tcp_fd = tcp_open(config.tcp_port, &g_tcp_fd);
+    }
+
+    // Create the additional TCP servers
+    for (const auto &conf : config.tcp_server_configs) {
+        auto server = std::make_unique<TcpServer>();
+        server->conf = conf;
+        server->fd = tcp_open(conf.port, server.get());
+        if (server->fd < 0) {
+            log_error("TCP Server %s: Could not open port %lu", conf.name.c_str(), conf.port);
+            continue;
+        }
+        _tcp_servers.push_back(std::move(server));
     }
 
     // Create command server endpoint
@@ -810,7 +842,7 @@ void Mainloop::clear_endpoints()
     g_endpoints.clear();
 }
 
-int Mainloop::tcp_open(unsigned long tcp_port)
+int Mainloop::tcp_open(unsigned long tcp_port, void *epoll_data)
 {
     int fd;
     struct sockaddr_in6 sockaddr = {};
@@ -840,7 +872,7 @@ int Mainloop::tcp_open(unsigned long tcp_port)
         return -1;
     }
 
-    add_fd(fd, &g_tcp_fd, EPOLLIN);
+    add_fd(fd, epoll_data, EPOLLIN);
 
     log_info("Opened TCP Server [%d] [::]:%lu", fd, tcp_port);
 
