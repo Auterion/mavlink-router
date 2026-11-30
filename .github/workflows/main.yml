@@ -93,6 +93,10 @@ jobs:
         if: ${{ matrix.arch == 'native' }}
         run: ./tests/routing_test.py -b ./build-${{ matrix.name }}/src/mavlink-routerd
 
+      - name: run tcp_server_coalescing_test.py
+        if: ${{ matrix.arch == 'native' }}
+        run: ./tests/tcp_server_coalescing_test.py -b ./build-${{ matrix.name }}/src/mavlink-routerd
+
       - uses: actions/upload-artifact@master
         with:
           path: build-${{ matrix.name }}/src/mavlink-routerd

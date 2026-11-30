@@ -28,7 +28,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/epoll.h>
+
 #include <deque>
+#include <memory>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -869,4 +874,90 @@ TEST(LogEndpointTest, Init)
 
     TLog tlog{conf};
     EXPECT_EQ(tlog.get_type(), ENDPOINT_TYPE_LOG);
+}
+
+class TcpServerClientTest : public ::testing::Test {
+protected:
+    void SetUp() override
+    {
+        // an earlier test may have left the mainloop initialized
+        Mainloop::teardown();
+        Mainloop::init();
+        // the epoll fd stays open across tests
+        int r = Mainloop::get_instance().open();
+        ASSERT_TRUE(r == 0 || r == -EBUSY);
+
+        _listener = socket(AF_INET, SOCK_STREAM, 0);
+        ASSERT_GE(_listener, 0);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        ASSERT_EQ(bind(_listener, (sockaddr *)&addr, sizeof(addr)), 0);
+        ASSERT_EQ(listen(_listener, 1), 0);
+        socklen_t len = sizeof(addr);
+        ASSERT_EQ(getsockname(_listener, (sockaddr *)&addr, &len), 0);
+
+        _client = socket(AF_INET, SOCK_STREAM, 0);
+        ASSERT_EQ(connect(_client, (sockaddr *)&addr, sizeof(addr)), 0);
+
+        _ep = std::make_unique<TcpEndpoint>("dynamic");
+        ASSERT_GE(_ep->accept(_listener), 0);
+        Mainloop::get_instance().add_fd(_ep->fd, _ep.get(), EPOLLIN);
+    }
+    void TearDown() override
+    {
+        _ep.reset();
+        ::close(_client);
+        ::close(_listener);
+        Mainloop::teardown();
+    }
+
+    void send_msg(uint32_t msg_id)
+    {
+        buffer buf{};
+        buf.data = _storage;
+        buf.len = sizeof(_storage);
+        buf.curr.msg_id = msg_id;
+        _ep->write_msg(&buf);
+    }
+
+    ssize_t pending()
+    {
+        uint8_t rx[256];
+        return recv(_client, rx, sizeof(rx), MSG_DONTWAIT);
+    }
+
+    int _listener = -1;
+    int _client = -1;
+    std::unique_ptr<TcpEndpoint> _ep;
+    uint8_t _storage[20] = {};
+};
+
+TEST_F(TcpServerClientTest, DynamicClientSendsImmediatelyByDefault)
+{
+    send_msg(0);
+    EXPECT_EQ(pending(), 20);
+}
+
+TEST_F(TcpServerClientTest, CoalescesWhenConfigured)
+{
+    _ep->set_coalescing(5000, 33, {});
+    send_msg(0);
+    EXPECT_EQ(pending(), -1);
+    EXPECT_EQ(_ep->flush_pending_msgs(), 20);
+    EXPECT_EQ(pending(), 20);
+}
+
+TEST_F(TcpServerClientTest, NoDelayIdSentImmediately)
+{
+    _ep->set_coalescing(5000, 33, {2});
+    send_msg(2);
+    EXPECT_EQ(pending(), 20);
+}
+
+TEST_F(TcpServerClientTest, ZeroMsDisablesCoalescing)
+{
+    _ep->set_coalescing(5000, 0, {});
+    send_msg(0);
+    EXPECT_EQ(pending(), 20);
 }

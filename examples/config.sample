@@ -64,6 +64,14 @@
 # Default: 5760
 #TcpServerPort = 5760
 
+[TcpServer]
+# Applies to every client of the TCP server (TcpServerPort). Same meaning as
+# the CoalesceBytes, CoalesceMs and CoalesceNoDelay options of the endpoints.
+# Default: Empty (no message coalescence)
+#CoalesceBytes =
+#CoalesceMs =
+#CoalesceNoDelay =
+
 ## Flight Stack Logging
 
 # Define the MAVLink dialect used by the flight stack, so mavlink-router can

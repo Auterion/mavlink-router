@@ -509,6 +509,8 @@ public:
     static bool validate_config(const TcpEndpointConfig &config);
 
     void add_no_coalesce_msg_id(uint32_t msg_id) { _coalesce_nodelay.insert(msg_id); }
+    void set_coalescing(unsigned long bytes, unsigned long ms,
+                        const std::vector<uint32_t> &nodelay);
 
     void set_invalid() { _valid = false; }
 

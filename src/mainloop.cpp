@@ -272,6 +272,9 @@ void Mainloop::handle_tcp_connection()
     log_debug("TCP Server: New client");
 
     auto *tcp = new TcpEndpoint{"dynamic"};
+    tcp->set_coalescing(tcp_server_coalesce_bytes,
+                        tcp_server_coalesce_ms,
+                        tcp_server_coalesce_nodelay);
 
     int fd = tcp->accept(g_tcp_fd);
     if (fd == -1) {
@@ -735,6 +738,9 @@ bool Mainloop::add_endpoints(const Configuration &config)
 
     // Create TCP server
     if (config.tcp_port != 0u) {
+        tcp_server_coalesce_bytes = config.tcp_server_coalesce_bytes;
+        tcp_server_coalesce_ms = config.tcp_server_coalesce_ms;
+        tcp_server_coalesce_nodelay = config.tcp_server_coalesce_nodelay;
         g_tcp_fd = tcp_open(config.tcp_port);
     }
 

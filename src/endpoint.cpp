@@ -1870,11 +1870,6 @@ TcpEndpoint::TcpEndpoint(std::string name)
     bzero(&sockaddr, sizeof(sockaddr));
     bzero(&sockaddr6, sizeof(sockaddr6));
 
-    if (this->_name == "dynamic") {
-        this->_coalesce_bytes = 5000;
-        this->_coalesce_ms = 33;
-    }
-
     _write_schedule_timer = Mainloop::get_instance().add_timeout(
         _coalesce_ms,
         [this](void *) {
@@ -1891,6 +1886,14 @@ TcpEndpoint::~TcpEndpoint()
         _write_schedule_timer = nullptr;
     }
     close();
+}
+
+void TcpEndpoint::set_coalescing(unsigned long bytes, unsigned long ms,
+                                 const std::vector<uint32_t> &nodelay)
+{
+    _coalesce_bytes = bytes;
+    _coalesce_ms = ms;
+    _coalesce_nodelay = std::set<uint32_t>(nodelay.begin(), nodelay.end());
 }
 
 bool TcpEndpoint::setup(TcpEndpointConfig conf)
