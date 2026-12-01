@@ -159,9 +159,14 @@ bool check_msg_ids(const json &ids)
  *
  *     {"endpoint_name": "GCS", "filters": {"block_msg_id_out": [24, 33], "allow_msg_id_in": []}}
  *
- * Each list given replaces the endpoint's list with the same name, and an empty list disables
- * that filter. Lists not given are kept. If any list is invalid, nothing changes.
- * The new filters apply to messages routed from now on.
+ * Every list in "filters" replaces the endpoint's matching list. Here, the endpoint's
+ * block_msg_id_out becomes [24, 33], and its allow_msg_id_in filter is turned off
+ * because the list is empty. Lists omitted from "filters" are not modified. If any list is
+ * invalid, nothing changes. The new filters apply to messages routed from now on.
+ *
+ * To keep entries from the configuration and from other changes, an app reads the current
+ * filters first (get_endpoints), adds or removes its own IDs, then sends the whole list back.
+ * Only one app should change a given endpoint: two apps can undo each other's changes.
  *
  * Only the message ID filters can be changed here. The source system and component filters
  * (AllowSrcSysOut, ...) can only be set in the configuration.
