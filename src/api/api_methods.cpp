@@ -133,29 +133,25 @@ std::shared_ptr<Endpoint> find_endpoint(const std::string &name)
     return *std::find_if(endpoints.begin(), endpoints.end(), has_name);
 }
 
+const uint64_t max_msg_id = 0xFFFFFF; // MAVLink 2 message IDs are 24 bits
+
 /**
- * Check that ids, given for the filter list named list_name, is an array of MAVLink message IDs.
+ * Check that ids is an array of valid MAVLink message IDs, from 0 to max_msg_id.
  *
- * @throws ApiError with InvalidParams if not
+ * @return true if it is, false if not
  */
-void check_msg_ids(const std::string &list_name, const json &ids)
+bool check_msg_ids(const json &ids)
 {
-    const uint64_t max_msg_id = 0xFFFFFF; // MAVLink 2 message IDs are 24 bits
-
-    const ApiError error{ApiServerErrorCode::InvalidParams,
-                         "Invalid '" + list_name
-                             + "' filter: must be an array of message IDs from 0 to "
-                             + std::to_string(max_msg_id)};
-
     if (!ids.is_array()) {
-        throw error;
+        return false;
     }
     for (const json &id : ids) {
         // Negative and fractional numbers aren't unsigned
         if (!id.is_number_unsigned() || id.get<uint64_t>() > max_msg_id) {
-            throw error;
+            return false;
         }
     }
+    return true;
 }
 
 /**
@@ -202,7 +198,12 @@ json set_endpoint_filters(const json &params)
         if (!filters.contains(list_name)) {
             throw ApiError{ApiServerErrorCode::InvalidParams, "Unknown filter '" + list_name + "'"};
         }
-        check_msg_ids(list_name, ids);
+        if (!check_msg_ids(ids)) {
+            throw ApiError{ApiServerErrorCode::InvalidParams,
+                           "Invalid '" + list_name
+                               + "' filter: must be an array of message IDs from 0 to "
+                               + std::to_string(max_msg_id)};
+        }
 
         filters[list_name] = ids;
     }
