@@ -68,14 +68,16 @@
                 "type": "UART",
                 "group": "",
                 "fd": 5,
-                "known_components": [{ "sysid": 1, "compid": 1 }]
+                "known_components": [{ "sysid": 1, "compid": 1 }],
+                "filters": { "allow_msg_id_out": [], "block_msg_id_out": [], "allow_msg_id_in": [], "block_msg_id_in": [] }
               },
               {
                 "name": "GCS",
                 "type": "UDP",
                 "group": "G1",
                 "fd": 7,
-                "known_components": [{ "sysid": 255, "compid": 190 }]
+                "known_components": [{ "sysid": 255, "compid": 190 }],
+                "filters": { "allow_msg_id_out": [], "block_msg_id_out": [24, 33], "allow_msg_id_in": [], "block_msg_id_in": [] }
               }
             ]
           }
@@ -108,6 +110,64 @@
           }
         }
       ]
+    },
+
+    {
+      "name": "set_endpoint_filters",
+      "summary": "Replace message ID filters of an endpoint",
+      "description": "Every list in `filters` replaces the endpoint's matching list: `\"block_msg_id_out\": [24, 33]` sets the endpoint's `block_msg_id_out` to 24 and 33. Lists omitted from `filters` are not modified. An empty list turns that filter off. If any list is invalid, nothing changes. The new filters apply to messages routed from then on: messages already queued for sending, e.g. in the throttle cache, are still sent. Changes last until mavlink-router restarts.\n\nTo keep the entries that come from the configuration or from earlier changes, an app should first read the endpoint's filters with `get_endpoints`, add or remove its own message IDs, then send the whole list back.\n\nLimitation: only one app should change the filters of a given endpoint. If two apps do, one of them can send back a list it read before the other's change, which undoes that change, and the apps have no way to prevent this. Methods that add or remove single message IDs may be added later for this case.\n\nOnly the message ID filters can be changed this way. The source system and component filters (`AllowSrcSysOut`, ...) can only be set in the configuration. Log endpoints are refused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "endpoint_name",
+          "description": "Name of the endpoint. It must match exactly one endpoint.",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "examples": ["GCS"]
+          }
+        },
+        {
+          "name": "filters",
+          "description": "The filter lists to replace",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/MsgIdFilters"
+          }
+        }
+      ],
+      "result": {
+        "name": "filters",
+        "description": "All message ID filter lists of the endpoint, after the change",
+        "schema": {
+          "$ref": "#/components/schemas/MsgIdFilters"
+        }
+      },
+      "errors": [
+        {
+          "code": -32602,
+          "message": "Invalid params: no endpoint or more than one has that name, the endpoint is a log, a filter list is unknown, or a list isn't an array of message IDs"
+        }
+      ],
+      "examples": [
+        {
+          "name": "set_endpoint_filters",
+          "params": [
+            {
+              "name": "endpoint_name",
+              "value": "GCS"
+            },
+            {
+              "name": "filters",
+              "value": { "block_msg_id_out": [24, 33] }
+            }
+          ],
+          "result": {
+            "name": "filters",
+            "value": { "allow_msg_id_out": [], "block_msg_id_out": [24, 33], "allow_msg_id_in": [], "block_msg_id_in": [] }
+          }
+        }
+      ]
     }
   ],
 
@@ -131,14 +191,16 @@
                 "type": "UART",
                 "group": "",
                 "fd": 5,
-                "known_components": [{ "sysid": 1, "compid": 1 }]
+                "known_components": [{ "sysid": 1, "compid": 1 }],
+                "filters": { "allow_msg_id_out": [], "block_msg_id_out": [], "allow_msg_id_in": [], "block_msg_id_in": [] }
             },
             {
                 "name": "GCS",
                 "type": "UDP",
                 "group": "G1",
                 "fd": 7,
-                "known_components": [{ "sysid": 255, "compid": 190 }]
+                "known_components": [{ "sysid": 255, "compid": 190 }],
+                "filters": { "allow_msg_id_out": [], "block_msg_id_out": [24, 33], "allow_msg_id_in": [], "block_msg_id_in": [] }
             }
           ]
         ]
@@ -172,6 +234,9 @@
             "items": {
               "$ref": "#/components/schemas/Component"
             }
+          },
+          "filters": {
+            "$ref": "#/components/schemas/MsgIdFilters"
           }
         }
       },
@@ -189,6 +254,48 @@
             "examples": [1,60,190]
           }
         }
+      },
+      "MsgIdFilters": {
+        "type": "object",
+        "description": "Message ID filters of an endpoint. Each list is named after its configuration option (e.g. `allow_msg_id_out` is `AllowMsgIdOut`). An empty list disables that filter.",
+        "properties": {
+          "allow_msg_id_out": {
+            "type": "array",
+            "description": "If not empty, only messages with these IDs are sent out on the endpoint",
+            "items": {
+              "$ref": "#/components/schemas/MsgId"
+            }
+          },
+          "block_msg_id_out": {
+            "type": "array",
+            "description": "Messages with these IDs are not sent out on the endpoint",
+            "items": {
+              "$ref": "#/components/schemas/MsgId"
+            }
+          },
+          "allow_msg_id_in": {
+            "type": "array",
+            "description": "If not empty, only messages with these IDs received on the endpoint are routed",
+            "items": {
+              "$ref": "#/components/schemas/MsgId"
+            }
+          },
+          "block_msg_id_in": {
+            "type": "array",
+            "description": "Messages with these IDs received on the endpoint are dropped",
+            "items": {
+              "$ref": "#/components/schemas/MsgId"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MsgId": {
+        "type": "integer",
+        "description": "MAVLink message ID (24 bits)",
+        "minimum": 0,
+        "maximum": 16777215,
+        "examples": [0, 24, 33]
       }
     }
   }
