@@ -89,6 +89,7 @@ struct UdpEndpointConfig {
     std::vector<uint32_t> coalesce_nodelay;
     std::vector<std::pair<float, float>> message_throttling;
     std::vector<uint32_t> throttle_cache;
+    bool multicast_loop{true}; // false: this host doesn't receive the multicast we send
 };
 
 struct TcpEndpointConfig {
@@ -503,6 +504,7 @@ protected:
     unsigned long _coalesce_ms = 0UL;   // max time to hold data to try to coalesce packets together
 
     UdpEndpointConfig::Mode _mode = UdpEndpointConfig::Mode::Undefined;
+    bool _multicast_loop = true;
 
 private:
     bool is_ipv6;
