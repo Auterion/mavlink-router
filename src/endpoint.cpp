@@ -1510,7 +1510,7 @@ int UdpEndpoint::open_ipv6(const char *ip, unsigned long port, UdpEndpointConfig
         && ipv6_is_multicast(ip_str)) {
         sockaddr6.sin6_addr = in6addr_any;
 
-        struct ipv6_mreq group;
+        struct ipv6_mreq group = {}; // interface index 0: the kernel chooses the interface
         inet_pton(AF_INET6, ip_str, &group.ipv6mr_multiaddr);
         if (setsockopt(fd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &group, sizeof(group)) < 0) {
             log_error("Error setting IPv6 multicast socket options for [%s]:%lu (%m)",
