@@ -52,7 +52,8 @@
 #define TX_BUF_MAX_SIZE    (8U * 1024U)
 #define MSG_CACHE_MAX_SIZE (2048U)
 
-#define UART_BAUD_RETRY_SEC 5
+#define UART_BAUD_RETRY_SEC         5
+#define UART_CLOSE_DRAIN_TIMEOUT_MS 100
 
 uint16_t Endpoint::sniffer_sysid = 0;
 
@@ -1001,6 +1002,35 @@ UartEndpoint::UartEndpoint(std::string name)
     : Endpoint{ENDPOINT_TYPE_UART, std::move(name)}
 {
     // nothing else to do here
+}
+
+UartEndpoint::~UartEndpoint()
+{
+    if (fd < 0) {
+        return;
+    }
+
+    // Closing a tty blocks until the kernel has sent its queued output, for up to the port's
+    // closing_wait (30s by default). Give the queue a short time to drain, then drop what is left.
+    int pending = 0;
+    for (int waited_ms = 0; waited_ms < UART_CLOSE_DRAIN_TIMEOUT_MS; waited_ms += 5) {
+        if (ioctl(fd, TIOCOUTQ, &pending) == -1) {
+            pending = 0;
+            break;
+        }
+        if (pending == 0) {
+            break;
+        }
+        usleep(5 * USEC_PER_MSEC);
+    }
+
+    if (pending > 0) {
+        log_info("UART [%d]%s: dropping %d unsent bytes on close", fd, _name.c_str(), pending);
+    }
+
+    if (ioctl(fd, TCFLSH, TCOFLUSH) == -1) {
+        log_warning("UART [%d]%s: Could not flush output on close (%m)", fd, _name.c_str());
+    }
 }
 
 bool UartEndpoint::setup(UartEndpointConfig conf)
