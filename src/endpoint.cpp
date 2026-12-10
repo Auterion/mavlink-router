@@ -1012,8 +1012,9 @@ UartEndpoint::~UartEndpoint()
 
     // Closing a tty blocks until the kernel has sent its queued output, for up to the port's
     // closing_wait (30s by default). Give the queue a short time to drain, then drop what is left.
+    constexpr int poll_ms = 5;
     int pending = 0;
-    for (int waited_ms = 0; waited_ms < UART_CLOSE_DRAIN_TIMEOUT_MS; waited_ms += 5) {
+    for (int waited_ms = 0; waited_ms < UART_CLOSE_DRAIN_TIMEOUT_MS; waited_ms += poll_ms) {
         if (ioctl(fd, TIOCOUTQ, &pending) == -1) {
             pending = 0;
             break;
@@ -1021,7 +1022,7 @@ UartEndpoint::~UartEndpoint()
         if (pending == 0) {
             break;
         }
-        usleep(5 * USEC_PER_MSEC);
+        usleep(poll_ms * USEC_PER_MSEC);
     }
 
     if (pending > 0) {
