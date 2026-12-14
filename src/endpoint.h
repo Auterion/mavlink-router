@@ -430,7 +430,7 @@ private:
 class UartEndpoint : public Endpoint {
 public:
     UartEndpoint(std::string name);
-    ~UartEndpoint() override = default;
+    ~UartEndpoint() override;
 
     int write_msg(const struct buffer *pbuf) override;
     int flush_pending_msgs() override;
