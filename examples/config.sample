@@ -282,6 +282,16 @@ Baud = 52000
 #   starting from 14550 when not speciifed.
 #Port = 
 
+# Whether the multicast this endpoint sends is delivered to sockets on this
+# host too, including other mavlink-router endpoints in the same group. Set to
+# false when a server or receiver endpoint on this host is in the group:
+# otherwise it receives our own messages and learns our systems, and endpoints
+# grouped with it stop sending to them.
+# Only has an effect when this endpoint sends to a multicast address.
+# Valid values: <true>, <false>
+# Default: true
+#MulticastLoop =
+
 # See description at UartEndpoint
 #AllowMsgIdOut = 
 

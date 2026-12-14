@@ -183,6 +183,11 @@ config file format):
       port otherwise.  
       MAVLink messages are always sent to the IP and port from which the last
       incoming message was received.
+    * Multicast: in server or receiver mode, a multicast address (IPv4 or IPv6)
+      makes the endpoint join that group. `MulticastLoop` (default `true`)
+      controls whether the multicast an endpoint sends is also delivered to
+      sockets on this host; set it to `false` when another endpoint on the same
+      host is in the group, or it receives our own messages back.
   - TCP Client:
     * Configuration: Target IP address and port, reconnection interval in case
       of disconnection
