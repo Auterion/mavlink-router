@@ -1617,7 +1617,7 @@ bool UdpEndpoint::open(const char *ip, unsigned long port, UdpEndpointConfig::Mo
 
     // common setup
     if (!_multicast_loop) {
-        // don't deliver the multicast we send to this host's own sockets (other endpoints included)
+        // don't deliver multicast we send to our own host
         const int loop = 0;
         int r = this->is_ipv6
             ? setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &loop, sizeof(loop))
