@@ -89,7 +89,7 @@ struct UdpEndpointConfig {
     std::vector<uint32_t> coalesce_nodelay;
     std::vector<std::pair<float, float>> message_throttling;
     std::vector<uint32_t> throttle_cache;
-    bool multicast_loop{true}; // false: this host doesn't receive the multicast we send
+    bool multicast_loop{true};
 };
 
 struct TcpEndpointConfig {
