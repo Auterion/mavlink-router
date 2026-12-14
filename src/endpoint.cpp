@@ -1513,7 +1513,8 @@ int UdpEndpoint::open_ipv6(const char *ip, unsigned long port, UdpEndpointConfig
     sockaddr6.sin6_family = AF_INET6;
     sockaddr6.sin6_port = htons(port);
 
-    /* multicast address needs to listen to all, but "filter" incoming packets */
+    /* multicast: listen on this port on all local addresses (::) and join
+     * the group, so packets sent to the group address reach this socket */
     if ((mode == UdpEndpointConfig::Mode::Server || mode == UdpEndpointConfig::Mode::Receiver)
         && ipv6_is_multicast(ip_str)) {
         sockaddr6.sin6_addr = in6addr_any;
@@ -1567,7 +1568,8 @@ int UdpEndpoint::open_ipv4(const char *ip, unsigned long port, UdpEndpointConfig
     sockaddr.sin_addr.s_addr = inet_addr(ip);
     sockaddr.sin_port = htons(port);
 
-    /* multicast address needs to listen to all, but "filter" incoming packets */
+    /* multicast: listen on this port on all local addresses (0.0.0.0) and join
+     * the group, so packets sent to the group address reach this socket */
     if ((mode == UdpEndpointConfig::Mode::Server || mode == UdpEndpointConfig::Mode::Receiver)
         && ipv4_is_multicast(ip)) {
         sockaddr.sin_addr.s_addr = htonl(INADDR_ANY);
