@@ -1572,9 +1572,8 @@ int UdpEndpoint::open_ipv4(const char *ip, unsigned long port, UdpEndpointConfig
         && ipv4_is_multicast(ip)) {
         sockaddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-        struct ip_mreq group = {};
+        struct ip_mreq group = {}; // interface 0.0.0.0: the kernel chooses the interface
         inet_pton(AF_INET, ip, &group.imr_multiaddr);
-        group.imr_interface.s_addr = htonl(INADDR_ANY); // the kernel chooses the interface
         if (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &group, sizeof(group)) < 0) {
             log_error("Error setting IPv4 multicast socket options for %s:%lu (%m)", ip, port);
             goto fail;
