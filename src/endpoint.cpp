@@ -103,6 +103,7 @@ const ConfFile::OptionsTable UdpEndpoint::option_table[] = {
     {"CoalesceBytes",   false,  ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, coalesce_bytes)},
     {"CoalesceMs",      false,  ConfFile::parse_ul,             OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, coalesce_ms)},
     {"CoalesceNoDelay", false,  ConfFile::parse_uint32_vector,  OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, coalesce_nodelay)},
+    {"MulticastLoop",   false,  ConfFile::parse_bool,           OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, multicast_loop)},
     {"MsgThrottling",   false,  ConfFile::parse_pair_vector,    OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, message_throttling)},
     {"ThrottleCache",   false,  ConfFile::parse_uint32_vector,  OPTIONS_TABLE_STRUCT_FIELD(UdpEndpointConfig, throttle_cache)},
     {}
@@ -151,6 +152,12 @@ static bool ipv6_is_multicast(const char *ip)
 {
     /* multicast addresses start with ff0x (most of the time) */
     return strncmp(ip, "ff0", 3) == 0;
+}
+
+static bool ipv4_is_multicast(const char *ip)
+{
+    struct in_addr addr;
+    return inet_pton(AF_INET, ip, &addr) == 1 && IN_MULTICAST(ntohl(addr.s_addr));
 }
 
 static bool validate_ipv6(const std::string &ip)
@@ -1447,6 +1454,7 @@ bool UdpEndpoint::setup(UdpEndpointConfig conf)
     }
 
     this->_mode = conf.mode;
+    this->_multicast_loop = conf.multicast_loop;
     if (!this->open(conf.address.c_str(), conf.port, conf.mode)) {
         log_error("Could not open %s:%ld", conf.address.c_str(), conf.port);
         return false;
@@ -1536,12 +1544,13 @@ int UdpEndpoint::open_ipv6(const char *ip, unsigned long port, UdpEndpointConfig
     sockaddr6.sin6_family = AF_INET6;
     sockaddr6.sin6_port = htons(port);
 
-    /* multicast address needs to listen to all, but "filter" incoming packets */
+    /* multicast: listen on this port on all local addresses (::) and join
+     * the group, so packets sent to the group address reach this socket */
     if ((mode == UdpEndpointConfig::Mode::Server || mode == UdpEndpointConfig::Mode::Receiver)
         && ipv6_is_multicast(ip_str)) {
         sockaddr6.sin6_addr = in6addr_any;
 
-        struct ipv6_mreq group;
+        struct ipv6_mreq group = {}; // interface index 0: the kernel chooses the interface
         inet_pton(AF_INET6, ip_str, &group.ipv6mr_multiaddr);
         if (setsockopt(fd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &group, sizeof(group)) < 0) {
             log_error("Error setting IPv6 multicast socket options for [%s]:%lu (%m)",
@@ -1590,6 +1599,20 @@ int UdpEndpoint::open_ipv4(const char *ip, unsigned long port, UdpEndpointConfig
     sockaddr.sin_addr.s_addr = inet_addr(ip);
     sockaddr.sin_port = htons(port);
 
+    /* multicast: listen on this port on all local addresses (0.0.0.0) and join
+     * the group, so packets sent to the group address reach this socket */
+    if ((mode == UdpEndpointConfig::Mode::Server || mode == UdpEndpointConfig::Mode::Receiver)
+        && ipv4_is_multicast(ip)) {
+        sockaddr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+        struct ip_mreq group = {}; // interface 0.0.0.0: the kernel chooses the interface
+        inet_pton(AF_INET, ip, &group.imr_multiaddr);
+        if (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &group, sizeof(group)) < 0) {
+            log_error("Error setting IPv4 multicast socket options for %s:%lu (%m)", ip, port);
+            goto fail;
+        }
+    }
+
     if (mode == UdpEndpointConfig::Mode::Server || mode == UdpEndpointConfig::Mode::Receiver) {
         if (bind(fd, (struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
             log_error("Error binding IPv4 socket for %s:%lu (%m)", ip, port);
@@ -1626,6 +1649,18 @@ bool UdpEndpoint::open(const char *ip, unsigned long port, UdpEndpointConfig::Mo
     }
 
     // common setup
+    if (!_multicast_loop) {
+        // don't deliver multicast we send to our own host
+        const int loop = 0;
+        int r = this->is_ipv6
+            ? setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &loop, sizeof(loop))
+            : setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop));
+        if (r < 0) {
+            log_error("Error disabling multicast loopback in socket for %s:%lu (%m)", ip, port);
+            goto fail;
+        }
+    }
+
     if (mode == UdpEndpointConfig::Mode::Client) {
         if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &broadcast_val, sizeof(broadcast_val))) {
             log_error("Error enabling broadcast in socket for %s:%lu (%m)", ip, port);
